@@ -1,0 +1,41 @@
+[
+    {
+        "key":"query",
+        "label":"Label",
+        "description":"Description",
+        "type":"string",
+        "required":true,
+        "value":null,
+        "inputTypes":[
+            "json"
+        ]
+    },
+    { "key": "openai_api_key",
+     "label": "API Key",
+      "description": "Your OpenAI API key",
+       "type": "password",
+        "required": true,
+         "value": "",
+          "placeholder": "sk-...",
+           "hidden": false,
+            "readOnly": false 
+        },
+
+    {
+    "key": "context",
+    "label": "Parsed Data",
+    "description": "Parsed data from the CSV file",
+    "type": "csv",
+    "required": false,
+    "value": null,
+    "inputTypes": [
+      "csv",
+      "json",
+      "object",
+      "string",
+      "error",
+      "message"
+    ]
+  }
+]
+
