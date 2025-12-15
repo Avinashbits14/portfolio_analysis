@@ -155,4 +155,5 @@ if prompt:
             st.markdown(f"<div class='assistant-bubble'>{err}</div>", unsafe_allow_html=True)
 
 # Chat help text
-st.info("Tip: Upload your portfolio CSV, then chat below. Session memory is automatic per browser session. Use the sidebar to manage session and backend settings.")
+if len(st.session_state.get('messages', [])) == 0:
+    st.info("Tip: Upload your portfolio CSV, then chat below. Session memory is automatic per browser session. Use the sidebar to manage session and backend settings.")

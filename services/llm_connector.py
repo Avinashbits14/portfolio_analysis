@@ -10,9 +10,9 @@ OPENAI_API_KEY = config.get_setting("OPENAI_API_KEY")
 MODEL_NAME = "gpt-4o-mini-2024-07-18"
 # Allow longer outputs and make limit configurable (prompt+completion must fit model context)
 try:
-    _MAX_TOKENS = int(config.get_setting("LLM_MAX_TOKENS") or 1500)
+    _MAX_TOKENS = int(config.get_setting("LLM_MAX_TOKENS") or 2000)
 except Exception:
-    _MAX_TOKENS = 1500
+    _MAX_TOKENS = 2250
 
 _client = None
 if OPENAI_API_KEY and OpenAI:

@@ -106,10 +106,10 @@ Return your response in **this JSON format only**:
 
 def _grade_from_score(score: float) -> str:
     """Generate approximate letter grade from numeric score."""
-    if score >= 92: return "A+"
-    if score >= 88: return "A"
+    if score >= 92: return "A+(Excellent)"
+    if score >= 88: return "A(very good)"
     if score >= 84: return "A-"
-    if score >= 78: return "B+"
-    if score >= 72: return "B"
-    if score >= 66: return "B-"
+    if score >= 78: return "B+(Good,can make it more diversified)"
+    if score >= 72: return "B (Average, can be Improved)"
+    if score >= 66: return "B-(Below Average,needs Improvement)"
     return "C"

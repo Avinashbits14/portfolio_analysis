@@ -3,6 +3,7 @@ from services.prompt_builder import generate_portfolio_inquiry_response, detect_
 from . import recommendation, prompt_builder, llm_connector, intent_classifier
 from .portfolio_health import compute_portfolio_health
 from .memory import create_memory_enhanced_analyzer
+from .portfolio_enrichment import enrich_portfolio
 import uuid
 import pandas as pd
 from fastapi import Header
@@ -36,6 +37,11 @@ async def upload_portfolio(file: UploadFile = File(...)):
     """Upload portfolio CSV and cache it (no preloading complexity)."""
     global _portfolio_df
     df = await load_portfolio(file)
+    print(f"DEBUG: Columns before enrichment: {list(df.columns)}")
+    df = enrich_portfolio(df)  # Enrich with Sector + fundamentals
+    print(f"DEBUG: Columns after enrichment: {list(df.columns)}")
+    if 'Sector' in df.columns:
+        print(f"DEBUG: Sector values: {df['Sector'].value_counts().to_dict()}")
     _portfolio_df = df
     return {"message": "portfolio uploaded", "rows": len(df), "columns": list(df.columns)}
 
@@ -90,25 +96,26 @@ async def chat(question: str, session_id: str | None = Query(None)):
     # Intent smoothing: inherit previous intent for short follow-ups
     qlow = (question or "").strip().lower()
     last_intent = analyzer.get_last_intent() if hasattr(analyzer, 'get_last_intent') else None
-    followup_triggers = ["more", "more info", "more information", "details", "tell me more", "continue", "go on"]
-    if (len(qlow.split()) <= 4 and any(t in qlow for t in followup_triggers)) and last_intent:
-        intent = last_intent
+    # followup_triggers = ["more", "more info", "more information", "details", "tell me more", "continue", "go on"]
+    # if (len(qlow.split()) <= 4 and any(t in qlow for t in followup_triggers)) and last_intent:
+    #     intent = last_intent
 
     # Non-finance intent: polite redirect, no portfolio context usage
     if intent == 'non_finance':
         msg = (
-            "I'm specialized for Indian equity portfolio analysis (sectors, diversification, recommendations). "
+            "Hey Hello,I'm specialized for Indian equity portfolio analysis (sectors, diversification, recommendations). "
             "Your query appears non-financial. Please ask about stocks, sectors, or your portfolio."
         )
         analyzer.generate_response_with_memory(msg)
         return {
             
             "session_id": session_id,
-            "response": msg
+            "response": msg,
+            "intent":'non_finance'
                 
         }
 
-    # General finance: answer succinctly without referencing user's portfolio holdings
+    # General finance: prefer portfolio-aware quick check; else LLM with strong prompt
     if intent == 'general_finance':
         # Upgrade path: if the query mentions a specific stock and we have a portfolio, route to inquiry
         try:
@@ -121,24 +128,70 @@ async def chat(question: str, session_id: str | None = Query(None)):
             final = analyzer.generate_response_with_memory(answer)
             if hasattr(analyzer, 'set_last_intent'):
                 analyzer.set_last_intent('portfolio_inquiry')
-            return {
-                "session_id": session_id,
-                "response": final,
-                "intent": 'portfolio_inquiry'
-            }
-        generic_prompt = (
-            "You are a concise Indian markets finance explainer. Answer the question directly. "
-            "Do NOT mention the user's personal portfolio or speculate about their holdings.\n\nQuestion: " + question
-        )
-        answer = await llm_connector.query_groq(generic_prompt)
+            return {"session_id": session_id, "response": final, "intent": 'portfolio_inquiry'}
+
+        # Fast path: detect Finance/Banking exposure if asked
+        qlow = (question or '').lower()
+        finance_triggers = ["finance", "bank", "banking", "nbfc"]
+        asked_finance = any(t in qlow for t in finance_triggers)
+        if asked_finance and _portfolio_df is not None and isinstance(_portfolio_df, pd.DataFrame):
+            sectors_col = next((c for c in _portfolio_df.columns if c.lower() == "sector"), None)
+            if sectors_col:
+                sec_series = _portfolio_df[sectors_col].astype(str).str.lower()
+                fin_count = sec_series.str.contains(r"finance|bank", regex=True).sum()
+                total = len(_portfolio_df)
+                if fin_count > 0:
+                    answer = f"Yes — {fin_count} of {total} holdings are in Finance/Banking. Review P/E vs sector median, ROE (>15%), D/E (<1), and position size. Diversify into defensives if concentration is high."
+                else:
+                    answer = "No finance-sector holdings detected in your uploaded portfolio. If planning exposure, compare top banks/NBFCs on ROE, asset quality (GNPA/NNPA), and cost-to-income; start with small weights and set rebalance rules."
+                final = analyzer.generate_response_with_memory(answer)
+                if hasattr(analyzer, 'set_last_intent'):
+                    analyzer.set_last_intent('general_finance')
+                return {"session_id": session_id, "response": final, "intent": intent}
+
+        # Strong LLM prompt for varied general answers - include portfolio context only if NOT a news query
+        portfolio_context = ""
+        news_keywords = ["news", "NEWS", "latest", "update", "headline", "announcement", "report"]
+        is_news_query = any(kw in qlow for kw in news_keywords)
+        
+        if not is_news_query and _portfolio_df is not None and isinstance(_portfolio_df, pd.DataFrame):
+            # Include sector breakdown only for non-news queries
+            sectors_col = next((c for c in _portfolio_df.columns if c.lower() == "sector"), None)
+            inst_col = next((c for c in _portfolio_df.columns if c.lower() in ['instrument', 'symbol']), 'Instrument')
+            if sectors_col and inst_col:
+                sector_groups = _portfolio_df.groupby(sectors_col)[inst_col].apply(list).to_dict()
+                portfolio_context = "\n\nUser's Portfolio by Sector:\n"
+                for sector, stocks in sector_groups.items():
+                    if pd.notna(sector) and sector != 'nan':
+                        portfolio_context += f"• {sector}: {', '.join(stocks[:5])}" + (f" (+{len(stocks)-5} more)" if len(stocks) > 5 else "") + "\n"
+        
+        gf_prompt = f"""
+    You are a sharp, trustworthy Indian markets finance assistant.
+    Answer the user's question directly with practical guidance. Prefer NSE/BSE context and current conventions.
+
+    Rules:
+    - Keep it concise (120–180 words) but specific.
+    - If asked about specific sectors/stocks in their portfolio, LIST the actual stocks from the portfolio data below.
+    - Offer 2–3 actionable steps (what to check, how to compare, what thresholds to use).
+    - Use plain language; avoid hype. No emojis.
+    - If the topic involves metrics, give typical ranges  (e.g., PE bands, ROE cues, debt/equity guidelines) without overfitting.
+    {portfolio_context}
+    User question:
+    {question}
+
+    Now respond.
+    """
+        try:
+            answer = await llm_connector.query_groq(gf_prompt)
+        except Exception:
+            answer = (
+                "Clarify your goal (growth vs stability), check valuation (PE) vs sector, ROE > 15% as quality cue, and D/E < 1 for prudence."
+            )
         final = analyzer.generate_response_with_memory(answer)
-        return {
-            "response": "general_finance",
-            "answer": final,
-            "intent": intent,
-            "session_id": session_id
-            
-        }
+        if hasattr(analyzer, 'set_last_intent'):
+            analyzer.set_last_intent('general_finance')
+            print(intent)
+        return {"session_id": session_id, "response": final, "intent": intent}
 
     if intent == 'structured_analysis':
         
@@ -257,7 +310,7 @@ async def chat(question: str, session_id: str | None = Query(None)):
 
         answer= await llm_connector.query_groq(summary_prompt)                                   
          # Platform requireent: only return top-level 'session_id' and 'response'.
-        print(answer)
+        
         structured = {
             "session_id": session_id,
             "response": answer   # includes full nested recommendations without markdown formatting
@@ -278,6 +331,7 @@ async def chat(question: str, session_id: str | None = Query(None)):
         final_answer = analyzer.generate_response_with_memory(answer)
         if hasattr(analyzer, 'set_last_intent'):
             analyzer.set_last_intent('portfolio_inquiry')
+        print(intent)
         return {
             "session_id": session_id,
             "response": final_answer,

@@ -533,6 +533,27 @@ A: High beta increases volatility. Rotate 15–20% of exposure into low-beta or 
 
 Q: Why are my IT holdings underperforming?
 A: IT stocks face valuation compression amid global slowdown. If overweight, consider gradual rebalancing into domestic growth or infra names. Retain quality compounders but reduce marginal players.
+
+Q: Do I own Reliance stock in my portfolio?
+A: Yes — you currently hold Reliance Industries. Your total investment is ₹1,25,000 across two tranches, forming 8.4% of your portfolio. The position is profitable with strong long-term fundamentals.
+
+Q: Am I holding HDFC Bank in my portfolio?
+A: Yes — HDFC Bank is part of your holdings with an invested amount of ₹92,500. The position accounts for 6.1% of your allocation. It provides stability and lowers overall portfolio beta.
+
+Q: Do I have TCS in my portfolio?
+A: No — TCS is not present in your current holdings. If you're seeking IT exposure, you can consider adding it gradually or review existing tech positions for overlap.
+
+Q: Did I invest in Tata Motors?
+A: Yes — you own Tata Motors with a total investment of ₹48,000, representing 3.2% of your portfolio. The stock has shown high volatility; monitor position sizing if risk tolerance is low.
+
+Q: Is Adani Green part of my investments?
+A: No — Adani Green is not included in your portfolio. If you're evaluating renewable energy exposure, consider its volatility and valuation risks before initiating a position.
+
+Q: How much did I invest in ICICI Bank?
+A: You have an active ICICI Bank position worth ₹70,000 invested, making up 4.9% of your equity exposure. It's one of the lower-risk holdings in your portfolio.
+
+Q: Do I own any mid-cap IT stocks?
+A: Yes — you hold LTIMindtree with an investment of ₹38,000. It adds mid-cap tech exposure but increases sector concentration; balance with non-tech names if needed.
 """
     ).strip()
 
@@ -627,6 +648,28 @@ Concentration: Top1 {concentration.get('top1_pct', 'N/A')}%, Top3 {concentration
 Fundamental Flags: NegRet {metric_flags.get('neg_return_pct')}%, HighDebt {metric_flags.get('high_debt_pct')}%, AvgBeta {metric_flags.get('avg_beta')}
 """.strip()
 
+    # Add actual stock holdings list and sector breakdown
+    inst_col = next((c for c in df.columns if c.lower() in ['instrument', 'symbol', 'stock']), None)
+    sector_col = next((c for c in df.columns if c.lower() == 'sector'), None)
+    
+    holdings_list = ""
+    if inst_col:
+        stocks = df[inst_col].tolist()
+        holdings_list = f"\n\nYour Current Holdings:\n{', '.join(stocks)}"
+    
+    # Add sector breakdown with stock names
+    sector_breakdown = ""
+    if sector_col and inst_col:
+        sector_groups = df.groupby(sector_col)[inst_col].apply(list).to_dict()
+        # Filter out Unknown/NaN sectors
+        valid_sectors = {s: stocks for s, stocks in sector_groups.items() 
+                        if pd.notna(s) and str(s).lower() not in ['unknown', 'nan', 'none', '']}
+        if valid_sectors:
+            sector_breakdown = f"\n\nSector Breakdown ({len(valid_sectors)} sectors):\n"
+            for sector, stocks in sorted(valid_sectors.items(), key=lambda x: len(x[1]), reverse=True):
+                stock_list = ', '.join(stocks)
+                sector_breakdown += f"• {sector} ({len(stocks)}): {stock_list}\n"
+
     return f"""
 You are a **professional portfolio analyst** for Indian equities.
 Provide a concise, data-grounded response (<350 words) to the user's inquiry.
@@ -636,7 +679,7 @@ Use this style guide and examples:
 {_few_shot_examples()}
 
 --- PORTFOLIO SNAPSHOT ---
-{summary}
+{summary}{holdings_list}{sector_breakdown}
 ---------------------------
 
 {focal_block}
@@ -644,13 +687,23 @@ Use this style guide and examples:
 USER QUERY: {user_query}
 
 RESPONSE REQUIREMENTS:
-1. Do NOT mention any numeric health grade or internal score.
-2. If a specific stock is referenced by the user, analyze its under/over-performance using: recent news highlights, 1Y return vs sector average, and fundamentals (P/E, Beta, D/E, ROE). Keep this tight and evidence-based.
-3. Qualitatively describe diversification (e.g., concentrated / moderate / broad) and risk (volatility, leverage, momentum) using only evidence from snapshot.
-4. Identify likely drivers (sector tilt, concentration, volatility, debt profile) and support each with a brief rationale.
-5. Give 2–4 precise, actionable next steps (rebalance thresholds, add defensives, trim weak links, introduce low-beta cashflow names, define target weights).
-6. Stay factual and context-aware. Avoid vague motivational or promotional language.
-7. Use clean markdown paragraphs (no emojis, no health grade terms like 'Grade B+').
+1. **For simple listing queries** (e.g., "name all sectors", "list holdings", "what stocks do I own", "how many sectors"):
+   - Use the Sector Breakdown section above which EXCLUDES "Unknown" sectors
+   - Provide ONLY a clean, direct answer (e.g., "You are investing in 4 sectors: ...")
+   - Format as bullet points if listing sectors
+   - Do add analysis and not commentary, nor recommendations
+   - For "how many" queries, give the count first
+   - Format as bullet points
+   - Do NOT add commentary, rationale, or recommendations
+2. **For specific stock queries** (e.g., "did I invest in X", "do I own Y"):
+   - Answer YES/NO first, then provide brief context if relevant
+3. **For analytical queries** (e.g., "why is X underperforming", "should I sell Y"):
+   - Analyze performance using: recent news, 1Y return vs sector average, fundamentals (P/E, Beta, D/E, ROE)
+   - Give 2-4 precise, actionable next steps
+4. Do NOT mention any numeric health grade or internal score.
+5. Qualitatively describe diversification (concentrated/moderate/broad) and risk only when asked.
+6. Stay factual and context-aware. Avoid vague motivational language.
+7. Use clean markdown (no emojis, no grade terms like 'Grade B+').
 """
 
 

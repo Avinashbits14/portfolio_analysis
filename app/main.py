@@ -4,18 +4,7 @@ from fastapi import FastAPI
 from services.routes import router
 from services import config
 
-# Configure logging
-# logging.basicConfig(level=logging.INFO, 
-#                    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
-# logger = logging.getLogger(__name__)
 
-# # Centralized config already loads .env; log diagnostics
-# diag = config.diagnostics()
-# for k, meta in diag.items():
-#     if meta.get("present"):
-#         logger.info(f"Config: {k} present ({meta.get('value','masked') if 'value' in meta else 'masked'})")
-#     else:
-#         logger.warning(f"Config: {k} MISSING")
 
 app = FastAPI(title="Portfolio Agent API")
 

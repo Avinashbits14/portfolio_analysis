@@ -77,7 +77,11 @@ def get_comprehensive_sector_analysis(user_df: pd.DataFrame) -> Tuple[List[str],
         missing_sectors: list of sector names missing from portfolio
         promising_sectors_ranked: list of sector info dicts sorted by composite score
     """
-    df = map_portfolio_with_sectors(user_df)
+    # Only map if Sector column doesn't already exist (avoid double mapping)
+    if 'Sector' not in user_df.columns:
+        df = map_portfolio_with_sectors(user_df)
+    else:
+        df = user_df.copy()
 
     current_sectors = df["Sector"].dropna().unique().tolist()
     all_sectors = market_data.NIFTY500_DF["Sector"].dropna().unique().tolist() if "Sector" in market_data.NIFTY500_DF.columns else []
