@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Stock Portfolio Analysis Agent 📊
 
 An AI-powered conversational agent for intelligent stock portfolio analysis, market insights, and investment recommendations. Built with FastAPI, Streamlit, and OpenAI GPT-4.
@@ -342,3 +343,6 @@ Contributions welcome! Areas for enhancement:
 ---
 
 **Built with ❤️ using FastAPI, Streamlit, and OpenAI GPT-4**
+=======
+Portfolio Analyzer agent
+>>>>>>> e73c16775f8225ce1ccb2ed5454179ff2d36c656
